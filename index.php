@@ -9,7 +9,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title></title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="assets/css/style.css">
   <meta name="description" content="">
 
   <meta property="og:title" content="">
@@ -30,7 +30,7 @@
 
 <!-- Add your site or application content here -->
 <p>Hello world! This is HTML5 Boilerplate.</p>
-<script src="js/app.js"></script>
+<script src="assets/js/app.js"></script>
 
 </body>
 

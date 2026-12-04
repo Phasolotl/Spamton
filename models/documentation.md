@@ -4,31 +4,31 @@ The `models/` directory contains database-access classes. They do not handle HTT
 
 ## Setup and usage
 
-`config/database.php` creates a PDO connection in `$pdo`, using the `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASS` environment variables (with local development defaults). Include the connection and the model files where needed:
+`../config/database.php` creates a PDO connection in `$pdo`, using the `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASS` environment variables (with local development defaults). From an application entry point, load the connection and controller like this:
 
 ```php
-require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../models/user.php';
-require_once __DIR__ . '/../models/account.php';
-require_once __DIR__ . '/../models/transaction.php';
+require_once 'config/database.php';
+require_once 'controllers/auth_controller.php';
 
-$users = new UserModel($pdo);
-$accounts = new AccountModel($pdo);
-$transactions = new TransactionModel($pdo);
+$auth = new AuthController(new UserModel($pdo));
+$authenticated = $auth->login($identifier, $password);
 ```
 
-The examples assume the MySQL tables defined in `database/schema.sql`. PDO is configured to throw exceptions on database errors and return rows as associative arrays.
+The examples assume the MySQL tables defined in `../database/schema.sql`. PDO is configured to throw exceptions on database errors and return rows as associative arrays.
 
 ## `UserModel`
 
-Provides user lookup and credential authentication:
+Provides database-backed user lookup. Authentication decisions and session handling are performed by `AuthController`:
 
 - `findById(int $userId): ?array` retrieves a user by ID.
 - `findByUsernameOrEmail(string $identifier): ?array` looks up a username or email. The result includes the role name and any customer or staff profile fields, using `LEFT JOIN`s so a missing profile does not hide the user.
-- `authenticate(string $identifier, string $password): ?array` retrieves the stored password hash and status, then uses `password_verify()`. It returns user information only when the account status is `active` and the password matches; otherwise it returns `null`.
-- `getUserInfo(int $userId): ?array` is an alias for `findById()`.
+- `findForAuthentication(string $identifier): ?array` returns only `user_id`, `username`, `password_hash`, `status`, and `role_name`, for use by the authentication controller only.
 
-Password hashes are not included in the user information returned by the lookup methods.
+`public/login.php` accepts a username/email and password from its POST form and passes them to `AuthController::login(string $identifier, string $password): bool`. The controller gets the record from `findForAuthentication()`, checks that the account status is `active`, and verifies the submitted password with `password_verify()`. Invalid credentials or a non-active account return `false`. On success, the controller starts the session, regenerates its ID to prevent session fixation, and stores the user ID, username, status, and role in `$_SESSION['user']` without `password_hash`. Session start or ID regeneration failures raise a `RuntimeException`. Do not expose the result of `findForAuthentication()` to clients or store its password hash in a session.
+
+`AuthController::requireAuthenticatedUser()` redirects unauthenticated or inactive sessions to `/public/login.php` and destroys their session. `AuthController::requireRole('admin')` additionally returns HTTP 403 unless the authenticated user's role is `admin`. The public dashboard, account, transaction, and transfer pages require an active authenticated session; the admin dashboard, transaction, and user pages require the admin role.
+
+`POST /public/logout.php` clears the session data, expires the session cookie, destroys the session, and redirects to the login page. It rejects other HTTP methods with HTTP 405. A protected page can provide a logout form using `method="post"` and `action="/public/logout.php"`.
 
 ## `AccountModel`
 
