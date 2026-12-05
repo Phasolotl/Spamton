@@ -8,14 +8,25 @@ After credentials are verified, the controller regenerates the session ID and st
 
 ## Protected pages
 
-These pages call `AuthController::requireAuthenticatedUser()` before output:
+These pages require an authenticated active user:
 
 - `dashboard.php`
-- `accounts.php`
 - `transaction.php`
 - `transfer.php`
 
 Requests without a valid active-user session are logged out and redirected to `login.php`.
+
+`accounts.php` is the account JSON API. It loads the PDO connection and calls `AccountController::handleRequest()`, which validates the authenticated session and returns JSON errors instead of redirecting.
+
+### Account API
+
+- `GET /public/accounts.php` lists the signed-in user's accounts.
+- `GET /public/accounts.php?account_id=<id>` returns one account with customer information, if owned by the signed-in user.
+- `GET /public/accounts.php?account_number=<number>` looks up an account number within the signed-in user's accounts.
+- `POST /public/accounts.php` accepts JSON such as `{ "account_type": "savings", "currency": "USD" }` and creates a zero-balance active account for the signed-in user's customer profile.
+- `PATCH /public/accounts.php?account_id=<id>` accepts JSON such as `{ "status": "deactivated" }`. Owners may deactivate their own accounts; only admins may activate or suspend accounts or change status across customer ownership.
+
+Successful requests return `{"success":true,"data":...}`. Errors return `{"success":false,"error":{"code":"...","message":"..."}}`. The API uses HTTP 401 for unauthenticated requests, 403 for forbidden operations, 404 for missing/not-owned accounts, 422 for invalid input, 405 for unsupported methods, and 201 for account creation.
 
 ## Logout
 

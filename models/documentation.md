@@ -32,14 +32,21 @@ The authentication lookup accepts either username or email. It uses a prepared s
 
 ## `AccountModel`
 
-Retrieves accounts and balances and supports setting a balance:
+Provides prepared-statement database operations for customer accounts:
 
+- `getAccountsForCustomer(int $customerId): array` retrieves accounts linked to a customer record.
 - `getAccountsForUser(int $userId): array` returns accounts linked to the user's customer record.
 - `getAccount(int $accountId, int $userId): ?array` retrieves one account only if it belongs to that user.
+- `getAccountByNumber(string $accountNumber, int $userId): ?array` finds an account number within that user's accounts.
+- `getAccountInformation(int $accountId, int $userId): ?array` retrieves the account and its customer contact information, scoped to its owner.
+- `ownsAccount(int $accountId, int $userId): bool` checks account ownership.
+- `createAccount(int $userId, string $accountType, string $currency): int` validates the account type and currency, requires a customer record for the user, generates a random 16-digit account number, and creates an active account with a zero balance.
+- `updateAccountStatusForUser(int $accountId, int $userId, string $status): bool` updates an owned account's status.
+- `updateAccountStatus(int $accountId, string $status): bool` updates an account by ID; the controller uses this unrestricted operation only after checking the caller is an admin.
 - `getBalance(int $accountId, int $userId): ?string` returns the balance as a decimal string, or `null` when the account is not owned by that user.
 - `updateBalance(int $accountId, int $userId, string $balance): bool` accepts a non-negative decimal with up to two fractional digits, and updates only an active account owned by that user. It returns `false` if no matching active account exists. If the requested balance is already set, it checks ownership and status separately because a database may report zero changed rows for an unchanged value.
 
-Balances are strings to avoid floating-point rounding in monetary values. This method only updates the account balance; it does not create a transaction record.
+Supported account types are `checking`, `savings`, and `fixed_deposit`; supported statuses are `active`, `deactivated`, and `suspended`. Balances are strings to avoid floating-point rounding in monetary values. `updateBalance()` changes only the balance; it does not create a transaction record.
 
 ## `TransactionModel`
 
