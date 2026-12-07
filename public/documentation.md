@@ -2,9 +2,9 @@
 
 ## Login
 
-`login.php` presents a POST form with the `identifier` and `password` fields. The identifier may be a username or email. The page checks input types and non-empty values, constructs `UserModel` using the PDO connection, then delegates authentication to `AuthController::login()`. Successful login redirects to `dashboard.php`; invalid credentials or an inactive account display a generic error. The model's password hash is not rendered or retained in the session.
+`login.php` presents a POST form with the `identifier`, `password`, and session-bound `csrf_token` fields. The identifier may be a username or email. The page checks the CSRF token and input types before constructing `UserModel` and delegating authentication to `AuthController::login()`. Missing or invalid CSRF tokens receive HTTP 403; invalid credentials or an inactive account display a generic error. The model's password hash is not rendered or retained in the session.
 
-After credentials are verified, the controller regenerates the session ID and stores the authenticated user's ID, username, active status, and role in `$_SESSION['user']`.
+The token is generated using cryptographically secure randomness and is compared in constant time. After credentials are verified, the controller regenerates the session ID, creates a fresh CSRF token, and stores the authenticated user's ID, username, active status, and role in `$_SESSION['user']`.
 
 ## Protected pages
 
@@ -26,14 +26,15 @@ Requests without a valid active-user session are logged out and redirected to `l
 - `POST /public/accounts.php` accepts JSON such as `{ "account_type": "savings", "currency": "USD" }` and creates a zero-balance active account for the signed-in user's customer profile.
 - `PATCH /public/accounts.php?account_id=<id>` accepts JSON such as `{ "status": "deactivated" }`. Owners may deactivate their own accounts; only admins may activate or suspend accounts or change status across customer ownership.
 
-Successful requests return `{"success":true,"data":...}`. Errors return `{"success":false,"error":{"code":"...","message":"..."}}`. The API uses HTTP 401 for unauthenticated requests, 403 for forbidden operations, 404 for missing/not-owned accounts, 422 for invalid input, 405 for unsupported methods, and 201 for account creation.
+An authenticated GET response includes the session CSRF token in its `X-CSRF-Token` response header. Send that value in the `X-CSRF-Token` request header on every POST or PATCH request; missing or invalid tokens are rejected with HTTP 403. Successful requests return `{"success":true,"data":...}`. Errors return `{"success":false,"error":{"code":"...","message":"..."}}`. The API uses HTTP 401 for unauthenticated requests, 403 for forbidden or CSRF-invalid requests, 404 for missing/not-owned accounts, 422 for invalid input, 405 for unsupported methods, and 201 for account creation.
 
 ## Logout
 
-Submit a POST request to `logout.php` to log out. It clears session data, expires the session cookie, destroys the session, then redirects to `login.php`. Non-POST requests receive HTTP 405. A protected page can link a logout form with:
+Submit a POST request to `logout.php` with the current session CSRF token in the `csrf_token` field to log out. It clears session data, expires the session cookie, destroys the session, then redirects to `login.php`. Invalid tokens receive HTTP 403; non-POST requests receive HTTP 405. A protected page can link a logout form with:
 
 ```html
 <form method="post" action="/public/logout.php">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(AuthController::csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
     <button type="submit">Log out</button>
 </form>
 ```

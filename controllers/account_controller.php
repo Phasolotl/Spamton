@@ -24,10 +24,13 @@ class AccountController
         $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 
         if ($method === 'GET') {
+            header('X-CSRF-Token: ' . AuthController::csrfToken());
             $this->handleRead($user);
         } elseif ($method === 'POST') {
+            $this->requireCsrfToken();
             $this->handleCreate($user);
         } elseif ($method === 'PATCH') {
+            $this->requireCsrfToken();
             $this->handleStatusChange($user);
         } else {
             header('Allow: GET, POST, PATCH');
@@ -178,6 +181,17 @@ class AccountController
         }
 
         return $user;
+    }
+
+    private function requireCsrfToken(): void
+    {
+        $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
+        if (!AuthController::isValidCsrfToken($token)) {
+            $this->respond(403, [
+                'success' => false,
+                'error' => ['code' => 'csrf_failed', 'message' => 'A valid CSRF token is required.'],
+            ]);
+        }
     }
 
     private function readInput(): array

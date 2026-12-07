@@ -34,9 +34,32 @@ class AuthController
                 'status' => $user['status'],
                 'role_name' => $user['role_name'],
             ],
+            'csrf_token' => self::newCsrfToken(),
         ];
 
         return true;
+    }
+
+    public static function csrfToken(): string
+    {
+        self::startSession();
+
+        if (!isset($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
+            $_SESSION['csrf_token'] = self::newCsrfToken();
+        }
+
+        return $_SESSION['csrf_token'];
+    }
+
+    public static function isValidCsrfToken(mixed $token): bool
+    {
+        self::startSession();
+        $sessionToken = $_SESSION['csrf_token'] ?? null;
+
+        return is_string($token)
+            && is_string($sessionToken)
+            && $token !== ''
+            && hash_equals($sessionToken, $token);
     }
 
     public static function requireAuthenticatedUser(): array
@@ -96,5 +119,10 @@ class AuthController
         if (session_status() !== PHP_SESSION_ACTIVE && !session_start()) {
             throw new RuntimeException('Unable to start the authentication session.');
         }
+    }
+
+    private static function newCsrfToken(): string
+    {
+        return bin2hex(random_bytes(32));
     }
 }

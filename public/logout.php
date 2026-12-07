@@ -10,6 +10,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     exit('Method Not Allowed');
 }
 
+if (!AuthController::isValidCsrfToken($_POST['csrf_token'] ?? null)) {
+    http_response_code(403);
+    exit('Invalid CSRF token');
+}
+
 AuthController::logout();
 header('Location: /public/login.php', true, 303);
 exit;

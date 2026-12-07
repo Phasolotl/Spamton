@@ -4,7 +4,7 @@
 
 ## Login flow
 
-`public/login.php` accepts `identifier` (username or email) and `password` from a POST form, validates that both are non-empty strings, then passes them to `AuthController::login($identifier, $password)`.
+`public/login.php` accepts `identifier` (username or email), `password`, and a session-bound `csrf_token` from a POST form. The controller's `csrfToken()` creates a cryptographically random 256-bit token in the session; `isValidCsrfToken()` compares submitted tokens with `hash_equals()`. The login page rejects an invalid/missing token with HTTP 403 before checking credentials. On successful login, the session ID is regenerated and a fresh CSRF token is generated for the authenticated session.
 
 The controller:
 
@@ -21,7 +21,7 @@ The controller:
 - `AuthController::requireRole($roleName)` first requires an active authenticated user. A role mismatch returns HTTP 403 and stops execution.
 - `AuthController::logout()` clears session data, expires the session cookie using its configured cookie attributes, then destroys the session. A failure to destroy the session raises `RuntimeException`.
 
-The POST-only route `public/logout.php` calls `logout()` and redirects to the login page. Calling it with another HTTP method returns HTTP 405 with `Allow: POST`.
+The POST-only route `public/logout.php` requires a valid session CSRF token in the `csrf_token` form field before calling `logout()` and redirecting to the login page. Invalid or missing tokens return HTTP 403; other HTTP methods return HTTP 405 with `Allow: POST`.
 
 ## Account controller
 
@@ -35,4 +35,4 @@ Supported requests:
 - `POST` with JSON fields `account_type` and `currency` creates an active, zero-balance account for the authenticated user's customer record.
 - `PATCH?account_id=<id>` with JSON `{ "status": "deactivated" }` changes an account's status. Account owners may deactivate only their own accounts. Admins may set any supported status (`active`, `deactivated`, or `suspended`) and may manage accounts across customers.
 
-The controller rejects unauthenticated/inactive sessions and destroys invalid session data. Use the `AccountController` from an application route after creating a PDO-backed `AccountModel`; including the controller alone does not dispatch a request.
+The controller rejects unauthenticated/inactive sessions and destroys invalid session data. A successful authenticated GET returns the session CSRF token in the `X-CSRF-Token` response header. POST and PATCH must send that token back in the `X-CSRF-Token` request header; missing or invalid tokens receive HTTP 403 before the account operation is run. Use the `AccountController` from an application route after creating a PDO-backed `AccountModel`; including the controller alone does not dispatch a request.

@@ -26,6 +26,8 @@ Provides database-backed user lookup. Authentication decisions and session handl
 
 The authentication lookup accepts either username or email. It uses a prepared statement and prioritizes an exact username match if an identifier happens to match both fields. `public/login.php` passes submitted credentials to `AuthController`; it does not change model behavior or return the hash to the browser. Do not expose `findForAuthentication()` results or store their password hash in a session.
 
+CSRF tokens are part of the controller/session layer, not the model. Login and logout forms require the session token, and the account API requires a token for state-changing requests.
+
 `AuthController::requireAuthenticatedUser()` redirects unauthenticated or inactive sessions to `/public/login.php` and destroys their session. `AuthController::requireRole('admin')` additionally returns HTTP 403 unless the authenticated user's role is `admin`. The public dashboard, account, transaction, and transfer pages require an active authenticated session; the admin dashboard, transaction, and user pages require the admin role.
 
 `POST /public/logout.php` clears the session data, expires the session cookie, destroys the session, and redirects to the login page. It rejects other HTTP methods with HTTP 405. A protected page can provide a logout form using `method="post"` and `action="/public/logout.php"`.
