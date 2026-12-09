@@ -18,6 +18,8 @@ Requests without a valid active-user session are logged out and redirected to `l
 
 `accounts.php` is the account JSON API. It loads the PDO connection and calls `AccountController::handleRequest()`, which validates the authenticated session and returns JSON errors instead of redirecting.
 
+`transaction.php` is the transaction JSON API. It loads the PDO connection and calls `TransactionController::handleRequest()`; unlike the protected HTML pages, it returns JSON responses for authentication and validation errors.
+
 ### Account API
 
 - `GET /public/accounts.php` lists the signed-in user's accounts.
@@ -27,6 +29,15 @@ Requests without a valid active-user session are logged out and redirected to `l
 - `PATCH /public/accounts.php?account_id=<id>` accepts JSON such as `{ "status": "deactivated" }`. Owners may deactivate their own accounts; only admins may activate or suspend accounts or change status across customer ownership.
 
 An authenticated GET response includes the session CSRF token in its `X-CSRF-Token` response header. Send that value in the `X-CSRF-Token` request header on every POST or PATCH request; missing or invalid tokens are rejected with HTTP 403. Successful requests return `{"success":true,"data":...}`. Errors return `{"success":false,"error":{"code":"...","message":"..."}}`. The API uses HTTP 401 for unauthenticated requests, 403 for forbidden or CSRF-invalid requests, 404 for missing/not-owned accounts, 422 for invalid input, 405 for unsupported methods, and 201 for account creation.
+
+### Transaction API
+
+- `GET /public/transaction.php` lists the authenticated user's transactions; optional `limit` and `offset` query parameters control pagination.
+- `GET /public/transaction.php?transaction_id=<id>` reads an accessible transaction.
+- `GET /public/transaction.php?view=entries&transaction_id=<id>` reads its ledger entries, subject to transaction ownership/participation authorization.
+- `POST /public/transaction.php` creates a `deposit`, `withdrawal`, `payment`, or `transfer`. Requests require `transaction_type` and a positive `amount`; amounts must be integers or decimal strings with at most two fractional digits. Floats are rejected. Deposits, withdrawals, and payments require an owned `account_id`. Transfers require `sender_account_id` owned by the caller and a `recipient_account_id` belonging to any customer; both accounts must be active and have the same currency.
+
+As with the account API, authenticated GET responses include `X-CSRF-Token`, which must be returned on POST requests. The transaction API returns HTTP 201 for successful creation, 401 for unauthenticated requests, 403 for forbidden account access or invalid CSRF, 404 for inaccessible transaction records, 409 for account or balance conflicts, 422 for invalid input, and 405 for unsupported methods. Unhandled exceptions are logged at the `transaction.php` entry point and return a generic JSON HTTP 500 response without exposing internal details. For entry lookup, inaccessible/nonexistent transactions return 404, while an accessible transaction with no entries returns an empty list.
 
 ## Logout
 

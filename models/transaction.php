@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+class TransactionPermissionException extends DomainException
+{
+}
+
 class TransactionModel
 {
     private const TRANSACTION_TYPES = ['deposit', 'withdrawal', 'payment', 'transfer'];
@@ -12,11 +16,11 @@ class TransactionModel
     {
     }
 
-    public function deposit($userId, $accountId, int $amount, $description): int
+    public function deposit($userId, $accountId, string|int $amount, $description): int
     {
         $userId = $this->positiveId($userId, 'userId');
         $accountId = $this->positiveId($accountId, 'accountId');
-        $amount = $this->positiveAmount($amount);
+        $amount = $this->validatedAmount($amount);
         $description = $this->validatedDescription($description);
 
         return $this->withTransaction(function () use ($userId, $accountId, $amount, $description): int {
@@ -31,11 +35,11 @@ class TransactionModel
         });
     }
 
-    public function withdrawal($userId, $accountId, int $amount, $description): int
+    public function withdrawal($userId, $accountId, string|int $amount, $description): int
     {
         $userId = $this->positiveId($userId, 'userId');
         $accountId = $this->positiveId($accountId, 'accountId');
-        $amount = $this->positiveAmount($amount);
+        $amount = $this->validatedAmount($amount);
         $description = $this->validatedDescription($description);
 
         return $this->withTransaction(function () use ($userId, $accountId, $amount, $description): int {
@@ -51,12 +55,12 @@ class TransactionModel
         });
     }
 
-    public function transfer($userId, $senderId, $recipientId, int $amount, $description): int
+    public function transfer($userId, $senderId, $recipientId, string|int $amount, $description): int
     {
         $userId = $this->positiveId($userId, 'userId');
         $senderId = $this->positiveId($senderId, 'senderId');
         $recipientId = $this->positiveId($recipientId, 'recipientId');
-        $amount = $this->positiveAmount($amount);
+        $amount = $this->validatedAmount($amount);
         $description = $this->validatedDescription($description);
 
         if ($senderId === $recipientId) {
@@ -70,9 +74,15 @@ class TransactionModel
             $amount,
             $description
         ): int {
-            $accounts = $this->lockUserAccounts([$senderId, $recipientId], $userId);
+            $accounts = $this->lockAccounts([$senderId, $recipientId]);
             $sender = $accounts[$senderId];
             $recipient = $accounts[$recipientId];
+            if ((int) $sender['user_id'] !== $userId) {
+                throw new TransactionPermissionException('The sender account does not belong to this user.');
+            }
+            if ($sender['currency'] !== $recipient['currency']) {
+                throw new DomainException('Transfers between different currencies are not supported.');
+            }
             $this->requireActiveAccount($sender);
             $this->requireActiveAccount($recipient);
             $this->requireSufficientFunds($sender, $amount);
@@ -87,11 +97,11 @@ class TransactionModel
         });
     }
 
-    public function payment($userId, $accountId, int $amount, $description): int
+    public function payment($userId, $accountId, string|int $amount, $description): int
     {
         $userId = $this->positiveId($userId, 'userId');
         $accountId = $this->positiveId($accountId, 'accountId');
-        $amount = $this->positiveAmount($amount);
+        $amount = $this->validatedAmount($amount);
         $description = $this->validatedDescription($description);
 
         return $this->withTransaction(function () use ($userId, $accountId, $amount, $description): int {
@@ -172,15 +182,41 @@ class TransactionModel
         return $statement->fetchAll();
     }
 
-    public function getTransactionEntries($transactionId): array
+    public function getTransactionEntries($transactionId, $userId): ?array
     {
         $transactionId = $this->positiveId($transactionId, 'transactionId');
+        $userId = $this->positiveId($userId, 'userId');
+
+        $authorization = $this->pdo->prepare(
+            'SELECT 1
+             FROM transactions t
+             WHERE t.transaction_id = :transaction_id
+               AND (
+                    t.initiated_by = :user_id
+                    OR EXISTS (
+                        SELECT 1
+                        FROM transaction_entries owned_entry
+                        INNER JOIN accounts a ON a.account_id = owned_entry.account_id
+                        INNER JOIN customers c ON c.customer_id = a.customer_id
+                        WHERE owned_entry.transaction_id = t.transaction_id AND c.user_id = :account_user_id
+                    )
+               )'
+        );
+        $authorization->execute([
+            'transaction_id' => $transactionId,
+            'user_id' => $userId,
+            'account_user_id' => $userId,
+        ]);
+        if ($authorization->fetchColumn() === false) {
+            return null;
+        }
 
         $statement = $this->pdo->prepare(
-            'SELECT entry_id, transaction_id, account_id, amount, entry_type, created_at
-             FROM transaction_entries
-             WHERE transaction_id = :transaction_id
-             ORDER BY entry_id'
+            'SELECT te.entry_id, te.transaction_id, te.account_id, te.amount,
+                    te.entry_type, te.created_at
+             FROM transaction_entries te
+             WHERE te.transaction_id = :transaction_id
+             ORDER BY te.entry_id'
         );
         $statement->execute(['transaction_id' => $transactionId]);
 
@@ -216,9 +252,21 @@ class TransactionModel
 
     private function lockUserAccounts(array $accountIds, int $userId): array
     {
+        $accounts = $this->lockAccounts($accountIds);
+        foreach ($accounts as $account) {
+            if ((int) $account['user_id'] !== $userId) {
+                throw new TransactionPermissionException('One or more accounts do not belong to this user.');
+            }
+        }
+
+        return $accounts;
+    }
+
+    private function lockAccounts(array $accountIds): array
+    {
         sort($accountIds, SORT_NUMERIC);
         $placeholders = [];
-        $parameters = ['user_id' => $userId];
+        $parameters = [];
 
         foreach ($accountIds as $index => $accountId) {
             $placeholder = 'account_id_' . $index;
@@ -227,11 +275,10 @@ class TransactionModel
         }
 
         $statement = $this->pdo->prepare(
-            'SELECT a.account_id, a.balance, a.status
+            'SELECT a.account_id, a.balance, a.status, a.currency, c.user_id
              FROM accounts a
              INNER JOIN customers c ON c.customer_id = a.customer_id
-             WHERE c.user_id = :user_id
-               AND a.account_id IN (' . implode(', ', $placeholders) . ')
+             WHERE a.account_id IN (' . implode(', ', $placeholders) . ')
              ORDER BY a.account_id
              FOR UPDATE'
         );
@@ -243,13 +290,13 @@ class TransactionModel
         }
 
         if (count($accounts) !== count($accountIds)) {
-            throw new DomainException('One or more accounts do not belong to this user.');
+            throw new TransactionPermissionException('One or more accounts do not belong to this user.');
         }
 
         return $accounts;
     }
 
-    private function insertTransaction(int $userId, int $amount, string $type, ?string $description): int
+    private function insertTransaction(int $userId, string $amount, string $type, ?string $description): int
     {
         if (!in_array($type, self::TRANSACTION_TYPES, true)) {
             throw new InvalidArgumentException('Unsupported transaction type.');
@@ -261,7 +308,7 @@ class TransactionModel
         );
         $statement->execute([
             'initiated_by' => $userId,
-            'amount' => $this->formatAmount($amount),
+            'amount' => $amount,
             'transaction_type' => $type,
             'status' => 'completed',
             'description' => $description,
@@ -270,7 +317,7 @@ class TransactionModel
         return (int) $this->pdo->lastInsertId();
     }
 
-    private function insertEntry(int $transactionId, int $accountId, int $amount, string $type): void
+    private function insertEntry(int $transactionId, int $accountId, string $amount, string $type): void
     {
         if (!in_array($type, self::ENTRY_TYPES, true)) {
             throw new InvalidArgumentException('Unsupported transaction entry type.');
@@ -283,12 +330,12 @@ class TransactionModel
         $statement->execute([
             'transaction_id' => $transactionId,
             'account_id' => $accountId,
-            'amount' => $this->formatAmount($amount),
+            'amount' => $amount,
             'entry_type' => $type,
         ]);
     }
 
-    private function changeBalance(int $accountId, int $amount, bool $isCredit): void
+    private function changeBalance(int $accountId, string $amount, bool $isCredit): void
     {
         $operation = $isCredit ? '+' : '-';
         $statement = $this->pdo->prepare(
@@ -297,7 +344,7 @@ class TransactionModel
              WHERE account_id = :account_id AND status = \'active\''
         );
         $statement->execute([
-            'amount' => $this->formatAmount($amount),
+            'amount' => $amount,
             'account_id' => $accountId,
         ]);
 
@@ -313,20 +360,10 @@ class TransactionModel
         }
     }
 
-    private function requireSufficientFunds(array $account, int $amount): void
+    private function requireSufficientFunds(array $account, string $amount): void
     {
-        $balance = (string) $account['balance'];
-        if (!preg_match('/\A\d+(?:\.\d+)?\z/', $balance)) {
-            throw new UnexpectedValueException('The account balance has an invalid database value.');
-        }
-
-        $wholeBalance = ltrim(explode('.', $balance, 2)[0], '0');
-        $wholeBalance = $wholeBalance === '' ? '0' : $wholeBalance;
-        $required = (string) $amount;
-        if (
-            strlen($wholeBalance) < strlen($required)
-            || (strlen($wholeBalance) === strlen($required) && strcmp($wholeBalance, $required) < 0)
-        ) {
+        $balance = $this->validatedAmount((string) $account['balance'], true);
+        if ($this->compareAmounts($balance, $amount) < 0) {
             throw new DomainException('The account has insufficient funds.');
         }
     }
@@ -353,26 +390,42 @@ class TransactionModel
         throw new InvalidArgumentException($name . ' must be a positive integer.');
     }
 
-    private function positiveAmount(int $amount): int
+    private function validatedAmount($amount, bool $allowZero = false): string
     {
-        if ($amount <= 0) {
+        if (!is_string($amount) && !is_int($amount)) {
+            throw new InvalidArgumentException('Amount must be a decimal string or integer.');
+        }
+
+        $amount = (string) $amount;
+        if (!preg_match('/\A(0|[1-9]\d{0,15})(?:\.(\d{1,2}))?\z/', $amount, $matches)) {
+            throw new InvalidArgumentException(
+                'Amount must be positive and have no more than 16 whole digits and 2 decimal places.'
+            );
+        }
+
+        $fraction = str_pad($matches[2] ?? '', 2, '0');
+        $normalized = $matches[1] . '.' . $fraction;
+        if (!$allowZero && $normalized === '0.00') {
             throw new InvalidArgumentException('Amount must be greater than zero.');
         }
 
-        $amountString = (string) $amount;
-        if (
-            strlen($amountString) > 16
-            || (strlen($amountString) === 16 && strcmp($amountString, '9999999999999999') > 0)
-        ) {
-            throw new InvalidArgumentException('Amount exceeds the supported account limit.');
-        }
-
-        return $amount;
+        return $normalized;
     }
 
-    private function formatAmount(int $amount): string
+    private function compareAmounts(string $left, string $right): int
     {
-        return $amount . '.00';
+        $leftMinorUnits = str_replace('.', '', $left);
+        $rightMinorUnits = str_replace('.', '', $right);
+        $leftMinorUnits = ltrim($leftMinorUnits, '0');
+        $rightMinorUnits = ltrim($rightMinorUnits, '0');
+        $leftMinorUnits = $leftMinorUnits === '' ? '0' : $leftMinorUnits;
+        $rightMinorUnits = $rightMinorUnits === '' ? '0' : $rightMinorUnits;
+
+        if (strlen($leftMinorUnits) !== strlen($rightMinorUnits)) {
+            return strlen($leftMinorUnits) <=> strlen($rightMinorUnits);
+        }
+
+        return strcmp($leftMinorUnits, $rightMinorUnits) <=> 0;
     }
 
     private function validatedDescription($description): ?string
