@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="SqlDialectMappings">
+    <file url="file://$APPLICATION_CONFIG_DIR$/consoles/db/20c4dde2-0c18-4128-b3cb-0d934a62fd0d/console.sql" dialect="MariaDB" />
     <file url="file://$PROJECT_DIR$/database/schema.sql" dialect="MariaDB" />
     <file url="file://$PROJECT_DIR$/models/account.php" dialect="GenericSQL" />
     <file url="file://$PROJECT_DIR$/models/transaction.php" dialect="GenericSQL" />

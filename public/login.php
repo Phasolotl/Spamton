@@ -4,24 +4,30 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../controllers/auth_controller.php';
 
+$csrfToken = AuthController::csrfToken();
 $error = null;
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    $identifier = $_POST['identifier'] ?? null;
-    $password = $_POST['password'] ?? null;
-
-    if (!is_string($identifier) || !is_string($password) || $identifier === '' || $password === '') {
-        $error = 'Enter your username or email and password.';
+    if (!AuthController::isValidCsrfToken($_POST['csrf_token'] ?? null)) {
+        http_response_code(403);
+        $error = 'The form expired or could not be verified. Please try again.';
     } else {
-        require_once __DIR__ . '/../config/database.php';
-        $auth = new AuthController(new UserModel($pdo));
+        $identifier = $_POST['identifier'] ?? null;
+        $password = $_POST['password'] ?? null;
 
-        if ($auth->login(trim($identifier), $password)) {
-            header('Location: /public/dashboard.php', true, 303);
-            exit;
+        if (!is_string($identifier) || !is_string($password) || $identifier === '' || $password === '') {
+            $error = 'Enter your username or email and password.';
+        } else {
+            require_once __DIR__ . '/../config/database.php';
+            $auth = new AuthController(new UserModel($pdo));
+
+            if ($auth->login(trim($identifier), $password)) {
+                header('Location: /public/dashboard.php', true, 303);
+                exit;
+            }
+
+            $error = 'The username/email or password is incorrect, or the account is inactive.';
         }
-
-        $error = 'The username/email or password is incorrect, or the account is inactive.';
     }
 }
 ?>
@@ -40,6 +46,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             <p role="alert"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
         <?php endif; ?>
         <form method="post" action="/public/login.php">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
             <label for="identifier">Username or email</label>
             <input id="identifier" name="identifier" type="text" autocomplete="username" required>
 

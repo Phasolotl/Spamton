@@ -60,7 +60,8 @@ create table accounts (
     account_type varchar(50) not null
         check (account_type in ('checking', 'savings', 'fixed_deposit')),
     currency varchar(3) not null,
-    balance decimal(18, 2) not null,
+    balance decimal(18, 2) not null
+        check (balance >= 0),
     status varchar(20) not null
         check (status in ('active', 'deactivated', 'suspended')),
     created_at timestamp default current_timestamp not null,
@@ -73,7 +74,8 @@ create table accounts (
 create table transactions (
     transaction_id int auto_increment not null primary key,
     initiated_by int not null,
-    amount decimal(18, 2) not null,
+    amount decimal(18, 2) not null
+        check (amount > 0),
     transaction_type varchar(20) not null
         check (transaction_type in ('deposit', 'withdrawal', 'payment', 'transfer')),
     status varchar(20) not null
@@ -83,7 +85,7 @@ create table transactions (
 
     foreign key (initiated_by)
         references users(user_id)
-        on delete cascade
+        on delete restrict
 );
 
 create table staff (
@@ -116,3 +118,6 @@ create table transaction_entries (
         references accounts(account_id)
         on delete restrict
 );
+
+CREATE INDEX idx_entries_account_created
+    ON transaction_entries(account_id, created_at);

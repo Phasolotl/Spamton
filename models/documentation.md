@@ -26,39 +26,48 @@ Provides database-backed user lookup. Authentication decisions and session handl
 
 The authentication lookup accepts either username or email. It uses a prepared statement and prioritizes an exact username match if an identifier happens to match both fields. `public/login.php` passes submitted credentials to `AuthController`; it does not change model behavior or return the hash to the browser. Do not expose `findForAuthentication()` results or store their password hash in a session.
 
+CSRF tokens are part of the controller/session layer, not the model. Login and logout forms require the session token, and the account API requires a token for state-changing requests.
+
 `AuthController::requireAuthenticatedUser()` redirects unauthenticated or inactive sessions to `/public/login.php` and destroys their session. `AuthController::requireRole('admin')` additionally returns HTTP 403 unless the authenticated user's role is `admin`. The public dashboard, account, transaction, and transfer pages require an active authenticated session; the admin dashboard, transaction, and user pages require the admin role.
 
 `POST /public/logout.php` clears the session data, expires the session cookie, destroys the session, and redirects to the login page. It rejects other HTTP methods with HTTP 405. A protected page can provide a logout form using `method="post"` and `action="/public/logout.php"`.
 
 ## `AccountModel`
 
-Retrieves accounts and balances and supports setting a balance:
+Provides prepared-statement database operations for customer accounts:
 
+- `getAccountsForCustomer(int $customerId): array` retrieves accounts linked to a customer record.
 - `getAccountsForUser(int $userId): array` returns accounts linked to the user's customer record.
 - `getAccount(int $accountId, int $userId): ?array` retrieves one account only if it belongs to that user.
+- `getAccountByNumber(string $accountNumber, int $userId): ?array` finds an account number within that user's accounts.
+- `getAccountInformation(int $accountId, int $userId): ?array` retrieves the account and its customer contact information, scoped to its owner.
+- `ownsAccount(int $accountId, int $userId): bool` checks account ownership.
+- `createAccount(int $userId, string $accountType, string $currency): int` validates the account type and currency, requires a customer record for the user, generates a random 16-digit account number, and creates an active account with a zero balance.
+- `updateAccountStatusForUser(int $accountId, int $userId, string $status): bool` updates an owned account's status.
+- `updateAccountStatus(int $accountId, string $status): bool` updates an account by ID; the controller uses this unrestricted operation only after checking the caller is an admin.
 - `getBalance(int $accountId, int $userId): ?string` returns the balance as a decimal string, or `null` when the account is not owned by that user.
 - `updateBalance(int $accountId, int $userId, string $balance): bool` accepts a non-negative decimal with up to two fractional digits, and updates only an active account owned by that user. It returns `false` if no matching active account exists. If the requested balance is already set, it checks ownership and status separately because a database may report zero changed rows for an unchanged value.
 
-Balances are strings to avoid floating-point rounding in monetary values. This method only updates the account balance; it does not create a transaction record.
+Supported account types are `checking`, `savings`, and `fixed_deposit`; supported statuses are `active`, `deactivated`, and `suspended`. Balances are strings to avoid floating-point rounding in monetary values. `updateBalance()` changes only the balance; it does not create a transaction record.
 
 ## `TransactionModel`
 
-Records transactions and reads a user's transaction history:
+Records financial transactions and reads transaction history:
 
-- `recordTransaction(int $initiatedBy, string $amount, string $type, array $entries, string $status = 'completed', ?string $description = null): int` validates the transaction type, status, positive decimal amounts, and entry fields. It inserts the transaction and its account entries in one PDO transaction, commits on success, and rolls back and rethrows the error if an insert fails. The returned integer is the new transaction ID.
-- `getHistoryForUser(int $userId, int $limit = 50, int $offset = 0): array` returns transactions initiated by the user or associated with one of the user's accounts through transaction entries. Results are ordered newest first and support pagination.
+- `deposit($userId, $accountId, $amount, $description): int` credits an active account owned by the user.
+- `withdrawal($userId, $accountId, $amount, $description): int` debits an active account owned by the user if it has sufficient funds.
+- `payment($userId, $accountId, $amount, $description): int` debits an active account owned by the user if it has sufficient funds.
+- `transfer($userId, $senderId, $recipientId, $amount, $description): int` transfers funds from an account owned by the user to a different customer's account. Both accounts must be active, use the same currency, and the sender must have sufficient funds; the recipient does not need to be owned by the initiating user.
 
-Each entry passed to `recordTransaction()` has this shape:
+Each operation locks its account rows and updates the transaction record, ledger entries, and balances atomically. Transfers lock accounts in account-ID order and create one debit and one credit entry. A failed operation rolls back all database changes.
 
-```php
-[
-    'account_id' => 12,
-    'amount' => '25.00',
-    'entry_type' => 'debit', // or 'credit'
-]
-```
+The model verifies ownership of every account used for deposits, withdrawals, and payments, and verifies sender ownership for transfers while permitting a recipient account owned by another customer. Ownership failures raise `TransactionPermissionException` (a `DomainException`); invalid account state, currency mismatch, or insufficient funds raises `DomainException`.
 
-Recording a transaction does not update account balances. Callers must coordinate balance changes and transaction records appropriately for the operation they implement.
+Amounts may be provided as an integer or decimal string, for example `25`, `'25.5'`, or `'25.50'`. Public transaction methods accept `string|int`; values are normalized to a decimal string and stored to two decimal places. Amounts must be positive, have at most 16 whole-number digits, and have no more than two fractional digits. Floats are rejected to avoid precision loss; pass decimal values as strings.
+
+- `getTransactionById($transactionId, $userId): ?array` retrieves a transaction if the user initiated it or owns an account involved in it.
+- `getTransactionsForUser($userId, $pagination): array` returns transactions initiated by the user or associated with one of the user's accounts. Pass an array with optional `limit` (default `50`) and `offset` (default `0`) keys; results are ordered newest first.
+- `getTransactionEntries($transactionId, $userId): ?array` returns the ledger entries only when the transaction was initiated by the user or involves one of the user's accounts. It returns `null` for an inaccessible or nonexistent transaction, and an empty array when the accessible transaction has no entries.
 
 ## Database and validation behavior
 
