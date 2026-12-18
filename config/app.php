@@ -1,7 +1,7 @@
 <?php
 
 // Change to the directory's root name
-define('BASE_URL', '/banking-system');
+define('BASE_URL', '/Spamton');
 
 function url(string $path = ''): string
 {
