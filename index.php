@@ -1,38 +1,37 @@
-<?php
-// Code here
-?>
-
 <!doctype html>
-<html class="no-js" lang="">
-
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title></title>
-  <link rel="stylesheet" href="assets/css/style.css">
-  <meta name="description" content="">
-
-  <meta property="og:title" content="">
-  <meta property="og:type" content="">
-  <meta property="og:url" content="">
-  <meta property="og:image" content="">
-  <meta property="og:image:alt" content="">
-
-  <link rel="icon" href="/favicon.ico" sizes="any">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.png">
-
-  <link rel="manifest" href="site.webmanifest">
-  <meta name="theme-color" content="#fafafa">
-</head>
-
-<body>
-
-<!-- Add your site or application content here -->
-<p>Hello world! This is HTML5 Boilerplate.</p>
-<script src="assets/js/app.js"></script>
-
-</body>
-
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Spamton Banking</title>
+        <link rel="stylesheet" href="assets/css/banking-ui.css">
+    </head>
+    <body>
+        <header class="top"><a class="brand" href="index.php"><img class="brand-logo" src="assets/img/logo.png" alt="Spamton"></a><a class="btn" href="public/login.php">Sign in</a>
+        </header>
+        <main class="content">
+            <section class="card hero">
+                <p class="muted">PERSONAL BANKING</p>
+                <h1>Banking made simple.</h1>
+                <p>Manage accounts and review transactions in one workspace.</p>
+                <div class="actions"><a class="btn" href="public/login.php">Get started</a><a class="btn secondary" href="public/register.php">Register</a>
+                </div>
+            </section>
+            <div class="grid">
+                <article class="card">
+                    <h2>Accounts</h2>
+                    <p>Keep track of account balances.</p>
+                </article>
+                <article class="card">
+                    <h2>Move money</h2>
+                    <p>One interface for banking operations.</p>
+                </article>
+                <article class="card">
+                    <h2>Activity</h2>
+                    <p>Review your transaction history.</p>
+                </article>
+            </div>
+            <footer class="footer">Spamton · University project, not a commercial bank.</footer>
+        </main>
+    </body>
 </html>
-
