@@ -5,6 +5,27 @@ declare(strict_types=1);
 require_once __DIR__ . '/../controllers/auth_controller.php';
 
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+if (!in_array($method, ['GET', 'POST'], true)) {
+    header('Allow: GET, POST');
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    http_response_code(405);
+    echo json_encode([
+        'success' => false,
+        'error' => ['code' => 'method_not_allowed', 'message' => 'Use GET or POST.'],
+    ], JSON_THROW_ON_ERROR);
+    exit;
+}
+
+$authenticatedUser = AuthController::currentAuthenticatedUser();
+if ($authenticatedUser !== null) {
+    $dashboard = $authenticatedUser['role_name'] === 'admin'
+        ? 'admin/dashboard.php'
+        : 'public/dashboard.php';
+    header('Location: ' . url($dashboard), true, 303);
+    exit;
+}
+
 if ($method === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
@@ -64,18 +85,6 @@ if ($method === 'POST') {
             ],
         ]);
     }
-}
-
-if ($method !== 'GET') {
-    header('Allow: GET, POST');
-    header('Content-Type: application/json; charset=utf-8');
-    header('Cache-Control: no-store');
-    http_response_code(405);
-    echo json_encode([
-        'success' => false,
-        'error' => ['code' => 'method_not_allowed', 'message' => 'Use GET or POST.'],
-    ], JSON_THROW_ON_ERROR);
-    exit;
 }
 
 $csrfToken = AuthController::csrfToken();

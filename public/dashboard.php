@@ -27,6 +27,7 @@ uiStart('Overview');
 <section class="card">
     <h2>Account overview</h2>
     <div id="account-list" aria-live="polite">Loading accounts…</div>
+    <p id="account-list-message" role="status" aria-live="polite"></p>
 </section>
 <script src="../assets/js/banking-read.js" defer>
 </script>

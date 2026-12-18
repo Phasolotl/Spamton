@@ -5,10 +5,26 @@ declare(strict_types=1);
 require_once __DIR__ . '/../controllers/auth_controller.php';
 require_once __DIR__ . '/../config/app.php';
 
+$method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+if (!in_array($method, ['GET', 'POST'], true)) {
+    header('Allow: GET, POST');
+    http_response_code(405);
+    exit('Method Not Allowed');
+}
+
+$authenticatedUser = AuthController::currentAuthenticatedUser();
+if ($authenticatedUser !== null) {
+    $dashboard = $authenticatedUser['role_name'] === 'admin'
+        ? 'admin/dashboard.php'
+        : 'public/dashboard.php';
+    header('Location: ' . url($dashboard), true, 303);
+    exit;
+}
+
 $csrfToken = AuthController::csrfToken();
 $error = null;
 
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+if ($method === 'POST') {
     if (!AuthController::isValidCsrfToken($_POST['csrf_token'] ?? null)) {
         http_response_code(403);
         $error = 'The form expired or could not be verified. Please try again.';

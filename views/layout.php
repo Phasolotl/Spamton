@@ -22,33 +22,34 @@ function uiStart($title, $admin = false)
                 <?= $admin ? 'ADMINISTRATION' : 'PERSONAL BANKING' ?></small>
                 <nav aria-label="Main navigation">
                     <?php foreach($links as $label=>$url): ?><a href="<?= uiEscape($url) ?>" <?= basename($_SERVER['SCRIPT_NAME']) === $url ? 'aria-current="page"' : '' ?>>
-                    <?= uiEscape($label) ?></a><?php endforeach; ?><?php if(!$admin && ($user['role_name'] ?? '') === 'admin'): ?><a href="../admin/dashboard.php">Admin workspace</a>
-                    <?php endif; ?></nav>
-                    <form method="post" action="../public/logout.php">
-                        <input type="hidden" name="csrf_token" value="<?= uiEscape(AuthController::csrfToken()) ?>">
-                        <button class="secondary">Sign out</button>
-                    </form>
-                </aside>
-                <div>
-                    <header class="top">
-                        <button class="menu" aria-controls="navigation" aria-expanded="false">Menu</button><strong>
+                        <?= uiEscape($label) ?></a><?php endforeach; ?><?php if(!$admin && ($user['role_name'] ?? '') === 'admin'): ?><a href="../admin/dashboard.php">Admin workspace</a>
+                    <?php endif; ?>
+                </nav>
+                <form method="post" action="../public/logout.php">
+                    <input type="hidden" name="csrf_token" value="<?= uiEscape(AuthController::csrfToken()) ?>">
+                    <button class="secondary">Sign out</button>
+                </form>
+            </aside>
+            <div>
+                <header class="top">
+                    <button class="menu" aria-controls="navigation" aria-expanded="false">Menu</button><strong>
                         <?= uiEscape($title) ?></strong><span>
                         <?= uiEscape($user['username'] ?? '') ?></span>
-                    </header>
-                    <main class="content">
-                        <p class="eyebrow">
-                            <?= $admin ? 'Administration' : 'Your workspace' ?></p>
-                            <h1>
-                            <?= uiEscape($title) ?></h1>
-                            <?php }
+                </header>
+                <main class="content">
+                    <p class="eyebrow">
+                        <?= $admin ? 'Administration' : 'Your workspace' ?></p>
+                    <h1>
+                        <?= uiEscape($title) ?></h1>
+<?php }
 function uiEnd()
 {
 ?>
-                            <footer class="footer">Spamton · University banking project</footer>
-                        </main>
-                    </div>
-                </div>
-                <script src="../assets/js/banking-ui.js">
-                </script>
-            </body>
-        </html><?php }
+                    <footer class="footer">Spamton · University banking project</footer>
+                </main>
+            </div>
+        </div>
+        <script src="../assets/js/banking-ui.js">
+        </script>
+    </body>
+</html><?php }

@@ -166,21 +166,7 @@ class AccountController
 
     private function authenticatedUser(): ?array
     {
-        if (session_status() !== PHP_SESSION_ACTIVE && !session_start()) {
-            throw new RuntimeException('Unable to start the authentication session.');
-        }
-
-        $user = $_SESSION['user'] ?? null;
-        if (
-            !is_array($user)
-            || !isset($user['user_id'], $user['username'], $user['role_name'])
-            || ($user['status'] ?? null) !== 'active'
-        ) {
-            AuthController::logout();
-            return null;
-        }
-
-        return $user;
+        return AuthController::currentAuthenticatedUser();
     }
 
     private function requireCsrfToken(): void

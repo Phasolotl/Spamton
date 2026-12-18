@@ -17,8 +17,9 @@ The controller:
 
 ## Authorization and logout
 
-- `AuthController::requireAuthenticatedUser()` starts the session and returns the authenticated user. Missing, malformed, or non-active session data causes the session to be logged out and the request to redirect to `/public/login.php`.
+- `AuthController::currentAuthenticatedUser()` verifies the session user against the database on every protected request, refreshes the username and role, and destroys sessions for missing, deactivated, suspended, or invalid users. `requireAuthenticatedUser()` redirects when that check fails.
 - `AuthController::requireRole($roleName)` first requires an active authenticated user. A role mismatch returns HTTP 403 and stops execution.
+- Sessions use strict mode, cookie-only IDs, HttpOnly and SameSite=Lax cookies, and the Secure flag on HTTPS. Login regenerates the session ID after credentials are verified.
 - `AuthController::logout()` clears session data, expires the session cookie using its configured cookie attributes, then destroys the session. A failure to destroy the session raises `RuntimeException`.
 
 The POST-only route `public/logout.php` requires a valid session CSRF token in the `csrf_token` form field before calling `logout()` and redirecting to the login page. Invalid or missing tokens return HTTP 403; other HTTP methods return HTTP 405 with `Allow: POST`.
@@ -43,10 +44,10 @@ The controller rejects unauthenticated/inactive sessions and destroys invalid se
 
 Supported requests:
 
-- `GET /public/transaction.php` lists the signed-in user's transactions. Optional `limit` (positive integer, default `50`) and `offset` (non-negative integer, default `0`) query parameters paginate the results.
+- `GET /public/transaction.php` lists the signed-in user's transactions. Optional `limit` (integer from `1` to `100`, default `50`) and `offset` (non-negative integer, default `0`) query parameters paginate the results.
 - `GET /public/transaction.php?transaction_id=<id>` retrieves a transaction initiated by the caller or involving one of the caller's accounts.
 - `GET /public/transaction.php?view=entries&transaction_id=<id>` retrieves ledger entries only when the caller initiated the transaction or owns an involved account. Missing or inaccessible transactions return HTTP 404; an accessible transaction with no entries returns an empty array.
-- `POST /public/transaction.php` creates a transaction. The JSON body (or form fields) must include `transaction_type` and `amount`. Amounts may be positive integers or decimal strings with up to 16 whole-number digits and 2 fractional digits, such as `25` or `"25.50"`; JSON floating-point numbers are rejected to avoid precision loss. An optional `description` must be a string.
+- `POST /public/transaction.php` creates a transaction. The JSON body (or form fields) must include `transaction_type`, `amount`, and a unique 64-character lowercase hexadecimal `idempotency_key`. Repeating the key with the same payload returns the original transaction ID; reusing it with different details returns HTTP 409. Amounts may be positive integers or decimal strings with up to 16 whole-number digits and 2 fractional digits, such as `25` or `"25.50"`; JSON floating-point numbers are rejected to avoid precision loss. An optional `description` must be a string.
 - Deposit, withdrawal, and payment requests additionally require `account_id`, which must belong to the signed-in user.
 - Transfers require `sender_account_id` and `recipient_account_id`. The sender must belong to the signed-in user; the recipient may belong to another customer. The model requires both accounts to be active and use the same currency.
 

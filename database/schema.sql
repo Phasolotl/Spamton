@@ -82,10 +82,13 @@ create table transactions (
         check (status in ('pending', 'cancelled', 'completed')),
     description text,
     created_at timestamp default current_timestamp not null,
+    idempotency_key char(64) null,
+    request_hash char(64) null,
 
     foreign key (initiated_by)
         references users(user_id)
-        on delete restrict
+        on delete restrict,
+    unique key uq_transactions_idempotency (initiated_by, idempotency_key)
 );
 
 create table staff (
