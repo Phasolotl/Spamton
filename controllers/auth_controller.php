@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../models/user.php';
+require_once __DIR__ . '/../config/app.php';
 
 class AuthController
 {
@@ -17,6 +18,7 @@ class AuthController
         if (
             $user === null
             || $user['status'] !== 'active'
+            || !in_array($user['role_name'] ?? null, ['admin', 'customer'], true)
             || !password_verify($password, $user['password_hash'])
         ) {
             return false;
@@ -38,6 +40,80 @@ class AuthController
         ];
 
         return true;
+    }
+
+    public function registerCustomer(array $input): int
+    {
+        $allowedFields = [
+            'username',
+            'email',
+            'password',
+            'confirm_password',
+            'first_name',
+            'last_name',
+            'phone',
+            'csrf_token',
+        ];
+        foreach (array_keys($input) as $field) {
+            if (!in_array($field, $allowedFields, true)) {
+                throw new InvalidArgumentException('Registration contains an unsupported field.');
+            }
+        }
+
+        $username = $this->requiredString($input, 'username');
+        $email = strtolower(trim($this->requiredString($input, 'email')));
+        $password = $this->requiredString($input, 'password');
+        $confirmation = $this->requiredString($input, 'confirm_password');
+        $firstName = $this->requiredString($input, 'first_name');
+        $lastName = $this->requiredString($input, 'last_name');
+        $phone = $input['phone'] ?? null;
+
+        if ($phone !== null && !is_string($phone)) {
+            throw new InvalidArgumentException('Phone number must be a string.');
+        }
+        $phone = $phone === null ? null : trim($phone);
+        if ($phone === '') {
+            $phone = null;
+        }
+
+        $username = trim($username);
+        $firstName = trim($firstName);
+        $lastName = trim($lastName);
+
+        $this->validateLength($username, 'Username', 50);
+        $this->validateLength($email, 'Email', 255);
+        $this->validateLength($firstName, 'First name', 50);
+        $this->validateLength($lastName, 'Last name', 50);
+        if ($phone !== null) {
+            $this->validateLength($phone, 'Phone number', 20);
+        }
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new InvalidArgumentException('Enter a valid email address.');
+        }
+        $passwordLength = $this->characterLength($password);
+        if ($passwordLength === null || $passwordLength < 12 || strlen($password) > 72) {
+            throw new InvalidArgumentException(
+                'Password must be at least 12 characters and no more than 72 bytes.'
+            );
+        }
+        if (!hash_equals($password, $confirmation)) {
+            throw new InvalidArgumentException('Password confirmation does not match.');
+        }
+
+        $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+        if ($passwordHash === false) {
+            throw new RuntimeException('Unable to hash the registration password.');
+        }
+
+        return $this->users->registerCustomer(
+            $username,
+            $email,
+            $passwordHash,
+            $firstName,
+            $lastName,
+            $phone
+        );
     }
 
     public static function csrfToken(): string
@@ -73,7 +149,7 @@ class AuthController
             || ($user['status'] ?? null) !== 'active'
         ) {
             self::logout();
-            header('Location: /public/login.php', true, 302);
+            header('Location: ' . url('public/login.php'), true, 302);
             exit;
         }
 
@@ -124,5 +200,35 @@ class AuthController
     private static function newCsrfToken(): string
     {
         return bin2hex(random_bytes(32));
+    }
+
+    private function requiredString(array $input, string $field): string
+    {
+        $value = $input[$field] ?? null;
+        if (!is_string($value) || trim($value) === '') {
+            throw new InvalidArgumentException(ucfirst(str_replace('_', ' ', $field)) . ' is required.');
+        }
+
+        return $value;
+    }
+
+    private function validateLength(string $value, string $label, int $maximum): void
+    {
+        $length = $this->characterLength($value);
+        if ($length === null) {
+            throw new InvalidArgumentException($label . ' must be valid UTF-8 text.');
+        }
+        if ($length < 1 || $length > $maximum) {
+            throw new InvalidArgumentException(
+                $label . ' must be between 1 and ' . $maximum . ' characters.'
+            );
+        }
+    }
+
+    private function characterLength(string $value): ?int
+    {
+        $matches = [];
+        $count = preg_match_all('/./us', $value, $matches);
+        return $count === false ? null : $count;
     }
 }
