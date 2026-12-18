@@ -70,6 +70,11 @@ class TransactionController
         }
         $amount = (string) $amount;
 
+        $idempotencyKey = $input['idempotency_key'] ?? null;
+        if (!is_string($idempotencyKey) || preg_match('/\A[a-f0-9]{64}\z/', $idempotencyKey) !== 1) {
+            $this->invalidInput('idempotency_key must be a 64-character lowercase hexadecimal string.');
+        }
+
         $description = $input['description'] ?? null;
         if ($description !== null && !is_string($description)) {
             $this->invalidInput('description must be a string when provided.');
@@ -84,7 +89,8 @@ class TransactionController
                     $senderId,
                     $recipientId,
                     $amount,
-                    $description
+                    $description,
+                    $idempotencyKey
                 );
             } else {
                 $accountId = $this->requiredId($input, 'account_id');
@@ -93,19 +99,22 @@ class TransactionController
                         (int) $user['user_id'],
                         $accountId,
                         $amount,
-                        $description
+                        $description,
+                        $idempotencyKey
                     ),
                     'withdrawal' => $this->transaction->withdrawal(
                         (int) $user['user_id'],
                         $accountId,
                         $amount,
-                        $description
+                        $description,
+                        $idempotencyKey
                     ),
                     'payment' => $this->transaction->payment(
                         (int) $user['user_id'],
                         $accountId,
                         $amount,
-                        $description
+                        $description,
+                        $idempotencyKey
                     ),
                 };
             }
@@ -152,11 +161,13 @@ class TransactionController
             'limit' => $_GET['limit'] ?? 50,
             'offset' => $_GET['offset'] ?? 0,
         ];
+        $limit = $this->parsePositiveId($pagination['limit']);
         if (
-            $this->parsePositiveId($pagination['limit']) === null
+            $limit === null
+            || $limit > 100
             || $this->parseNonNegativeId($pagination['offset']) === null
         ) {
-            $this->invalidInput('limit must be positive and offset must be a non-negative integer.');
+            $this->invalidInput('limit must be between 1 and 100 and offset must be a non-negative integer.');
         }
 
         $transactions = $this->transaction->getTransactionsForUser((int) $user['user_id'], $pagination);
@@ -184,22 +195,7 @@ class TransactionController
 
     private function authenticatedUser(): ?array
     {
-        if (session_status() !== PHP_SESSION_ACTIVE && !session_start()) {
-            throw new RuntimeException('Unable to start the authentication session.');
-        }
-
-        $user = $_SESSION['user'] ?? null;
-        if (
-            !is_array($user)
-            || !isset($user['user_id'], $user['username'], $user['role_name'])
-            || ($user['status'] ?? null) !== 'active'
-            || $this->parsePositiveId($user['user_id']) === null
-        ) {
-            AuthController::logout();
-            return null;
-        }
-
-        return $user;
+        return AuthController::currentAuthenticatedUser();
     }
 
     private function readInput(): array

@@ -140,20 +140,56 @@ class AuthController
 
     public static function requireAuthenticatedUser(): array
     {
-        self::startSession();
-        $user = $_SESSION['user'] ?? null;
-
-        if (
-            !is_array($user)
-            || !isset($user['user_id'], $user['username'], $user['role_name'])
-            || ($user['status'] ?? null) !== 'active'
-        ) {
-            self::logout();
+        $user = self::currentAuthenticatedUser();
+        if ($user === null) {
             header('Location: ' . url('public/login.php'), true, 302);
             exit;
         }
 
         return $user;
+    }
+
+    public static function currentAuthenticatedUser(): ?array
+    {
+        self::startSession();
+        $user = $_SESSION['user'] ?? null;
+        if ($user === null) {
+            return null;
+        }
+
+        if (
+            !is_array($user)
+            || !isset($user['user_id'], $user['username'], $user['role_name'])
+            || !is_string($user['username'])
+            || !is_string($user['role_name'])
+            || ($user['status'] ?? null) !== 'active'
+            || filter_var($user['user_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false
+        ) {
+            self::logout();
+            return null;
+        }
+
+        global $pdo;
+        require_once __DIR__ . '/../config/database.php';
+        $currentUser = (new UserModel($pdo))->findById((int) $user['user_id']);
+        if (
+            $currentUser === null
+            || $currentUser['status'] !== 'active'
+            || !in_array($currentUser['role_name'] ?? null, ['admin', 'customer'], true)
+        ) {
+            self::logout();
+            return null;
+        }
+
+        $authenticatedUser = [
+            'user_id' => (int) $currentUser['user_id'],
+            'username' => $currentUser['username'],
+            'status' => $currentUser['status'],
+            'role_name' => $currentUser['role_name'],
+        ];
+        $_SESSION['user'] = $authenticatedUser;
+
+        return $authenticatedUser;
     }
 
     public static function requireRole(string $roleName): array
@@ -192,7 +228,27 @@ class AuthController
 
     private static function startSession(): void
     {
-        if (session_status() !== PHP_SESSION_ACTIVE && !session_start()) {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            return;
+        }
+
+        if (ini_set('session.use_strict_mode', '1') === false
+            || ini_set('session.use_only_cookies', '1') === false
+        ) {
+            throw new RuntimeException('Unable to configure secure authentication sessions.');
+        }
+
+        $cookie = session_get_cookie_params();
+        $secure = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+        if (!session_set_cookie_params([
+            'lifetime' => 0,
+            'path' => $cookie['path'] !== '' ? $cookie['path'] : '/',
+            'domain' => $cookie['domain'],
+            'secure' => $secure,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]) || !session_start()) {
             throw new RuntimeException('Unable to start the authentication session.');
         }
     }

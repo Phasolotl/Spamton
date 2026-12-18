@@ -16,18 +16,39 @@ class TransactionModel
     {
     }
 
-    public function deposit($userId, $accountId, string|int $amount, $description): int
-    {
+    public function deposit(
+        $userId,
+        $accountId,
+        string|int $amount,
+        $description,
+        string $idempotencyKey
+    ): int {
         $userId = $this->positiveId($userId, 'userId');
         $accountId = $this->positiveId($accountId, 'accountId');
         $amount = $this->validatedAmount($amount);
         $description = $this->validatedDescription($description);
+        $idempotencyKey = $this->validatedIdempotencyKey($idempotencyKey);
+        $requestHash = $this->requestFingerprint('deposit', [$accountId], $amount, $description);
 
-        return $this->withTransaction(function () use ($userId, $accountId, $amount, $description): int {
+        return $this->withIdempotency($userId, $idempotencyKey, $requestHash, function () use (
+            $userId,
+            $accountId,
+            $amount,
+            $description,
+            $idempotencyKey,
+            $requestHash
+        ): int {
             $account = $this->lockUserAccount($accountId, $userId);
             $this->requireActiveAccount($account);
 
-            $transactionId = $this->insertTransaction($userId, $amount, 'deposit', $description);
+            $transactionId = $this->insertTransaction(
+                $userId,
+                $amount,
+                'deposit',
+                $description,
+                $idempotencyKey,
+                $requestHash
+            );
             $this->insertEntry($transactionId, $accountId, $amount, 'credit');
             $this->changeBalance($accountId, $amount, true);
 
@@ -35,19 +56,40 @@ class TransactionModel
         });
     }
 
-    public function withdrawal($userId, $accountId, string|int $amount, $description): int
-    {
+    public function withdrawal(
+        $userId,
+        $accountId,
+        string|int $amount,
+        $description,
+        string $idempotencyKey
+    ): int {
         $userId = $this->positiveId($userId, 'userId');
         $accountId = $this->positiveId($accountId, 'accountId');
         $amount = $this->validatedAmount($amount);
         $description = $this->validatedDescription($description);
+        $idempotencyKey = $this->validatedIdempotencyKey($idempotencyKey);
+        $requestHash = $this->requestFingerprint('withdrawal', [$accountId], $amount, $description);
 
-        return $this->withTransaction(function () use ($userId, $accountId, $amount, $description): int {
+        return $this->withIdempotency($userId, $idempotencyKey, $requestHash, function () use (
+            $userId,
+            $accountId,
+            $amount,
+            $description,
+            $idempotencyKey,
+            $requestHash
+        ): int {
             $account = $this->lockUserAccount($accountId, $userId);
             $this->requireActiveAccount($account);
             $this->requireSufficientFunds($account, $amount);
 
-            $transactionId = $this->insertTransaction($userId, $amount, 'withdrawal', $description);
+            $transactionId = $this->insertTransaction(
+                $userId,
+                $amount,
+                'withdrawal',
+                $description,
+                $idempotencyKey,
+                $requestHash
+            );
             $this->insertEntry($transactionId, (int) $account['account_id'], $amount, 'debit');
             $this->changeBalance((int) $account['account_id'], $amount, false);
 
@@ -55,24 +97,39 @@ class TransactionModel
         });
     }
 
-    public function transfer($userId, $senderId, $recipientId, string|int $amount, $description): int
-    {
+    public function transfer(
+        $userId,
+        $senderId,
+        $recipientId,
+        string|int $amount,
+        $description,
+        string $idempotencyKey
+    ): int {
         $userId = $this->positiveId($userId, 'userId');
         $senderId = $this->positiveId($senderId, 'senderId');
         $recipientId = $this->positiveId($recipientId, 'recipientId');
         $amount = $this->validatedAmount($amount);
         $description = $this->validatedDescription($description);
+        $idempotencyKey = $this->validatedIdempotencyKey($idempotencyKey);
+        $requestHash = $this->requestFingerprint(
+            'transfer',
+            [$senderId, $recipientId],
+            $amount,
+            $description
+        );
 
         if ($senderId === $recipientId) {
             throw new InvalidArgumentException('Sender and recipient accounts must be different.');
         }
 
-        return $this->withTransaction(function () use (
+        return $this->withIdempotency($userId, $idempotencyKey, $requestHash, function () use (
             $userId,
             $senderId,
             $recipientId,
             $amount,
-            $description
+            $description,
+            $idempotencyKey,
+            $requestHash
         ): int {
             $accounts = $this->lockAccounts([$senderId, $recipientId]);
             $sender = $accounts[$senderId];
@@ -87,7 +144,14 @@ class TransactionModel
             $this->requireActiveAccount($recipient);
             $this->requireSufficientFunds($sender, $amount);
 
-            $transactionId = $this->insertTransaction($userId, $amount, 'transfer', $description);
+            $transactionId = $this->insertTransaction(
+                $userId,
+                $amount,
+                'transfer',
+                $description,
+                $idempotencyKey,
+                $requestHash
+            );
             $this->insertEntry($transactionId, $senderId, $amount, 'debit');
             $this->insertEntry($transactionId, $recipientId, $amount, 'credit');
             $this->changeBalance($senderId, $amount, false);
@@ -97,19 +161,40 @@ class TransactionModel
         });
     }
 
-    public function payment($userId, $accountId, string|int $amount, $description): int
-    {
+    public function payment(
+        $userId,
+        $accountId,
+        string|int $amount,
+        $description,
+        string $idempotencyKey
+    ): int {
         $userId = $this->positiveId($userId, 'userId');
         $accountId = $this->positiveId($accountId, 'accountId');
         $amount = $this->validatedAmount($amount);
         $description = $this->validatedDescription($description);
+        $idempotencyKey = $this->validatedIdempotencyKey($idempotencyKey);
+        $requestHash = $this->requestFingerprint('payment', [$accountId], $amount, $description);
 
-        return $this->withTransaction(function () use ($userId, $accountId, $amount, $description): int {
+        return $this->withIdempotency($userId, $idempotencyKey, $requestHash, function () use (
+            $userId,
+            $accountId,
+            $amount,
+            $description,
+            $idempotencyKey,
+            $requestHash
+        ): int {
             $account = $this->lockUserAccount($accountId, $userId);
             $this->requireActiveAccount($account);
             $this->requireSufficientFunds($account, $amount);
 
-            $transactionId = $this->insertTransaction($userId, $amount, 'payment', $description);
+            $transactionId = $this->insertTransaction(
+                $userId,
+                $amount,
+                'payment',
+                $description,
+                $idempotencyKey,
+                $requestHash
+            );
             $this->insertEntry($transactionId, (int) $account['account_id'], $amount, 'debit');
             $this->changeBalance((int) $account['account_id'], $amount, false);
 
@@ -336,6 +421,69 @@ class TransactionModel
         }
     }
 
+    private function withIdempotency(
+        int $userId,
+        string $idempotencyKey,
+        string $requestHash,
+        callable $operation
+    ): int {
+        try {
+            return $this->withTransaction(function () use (
+                $userId,
+                $idempotencyKey,
+                $requestHash,
+                $operation
+            ): int {
+                $existing = $this->findIdempotentTransaction($userId, $idempotencyKey, true);
+                if ($existing !== null) {
+                    return $this->matchIdempotentTransaction($existing, $requestHash);
+                }
+
+                return $operation();
+            });
+        } catch (PDOException $exception) {
+            if (!$this->isDuplicateEntry($exception)) {
+                throw $exception;
+            }
+
+            $existing = $this->findIdempotentTransaction($userId, $idempotencyKey, false);
+            if ($existing === null) {
+                throw $exception;
+            }
+
+            return $this->matchIdempotentTransaction($existing, $requestHash);
+        }
+    }
+
+    private function findIdempotentTransaction(
+        int $userId,
+        string $idempotencyKey,
+        bool $forUpdate
+    ): ?array {
+        $statement = $this->pdo->prepare(
+            'SELECT transaction_id, request_hash
+             FROM transactions
+             WHERE initiated_by = :initiated_by AND idempotency_key = :idempotency_key'
+             . ($forUpdate ? ' FOR UPDATE' : '')
+        );
+        $statement->execute([
+            'initiated_by' => $userId,
+            'idempotency_key' => $idempotencyKey,
+        ]);
+        $transaction = $statement->fetch();
+
+        return $transaction === false ? null : $transaction;
+    }
+
+    private function matchIdempotentTransaction(array $existing, string $requestHash): int
+    {
+        if (!is_string($existing['request_hash']) || !hash_equals($existing['request_hash'], $requestHash)) {
+            throw new DomainException('This request key has already been used with different transaction details.');
+        }
+
+        return (int) $existing['transaction_id'];
+    }
+
     private function lockUserAccount(int $accountId, int $userId): array
     {
         $accounts = $this->lockUserAccounts([$accountId], $userId);
@@ -388,15 +536,23 @@ class TransactionModel
         return $accounts;
     }
 
-    private function insertTransaction(int $userId, string $amount, string $type, ?string $description): int
-    {
+    private function insertTransaction(
+        int $userId,
+        string $amount,
+        string $type,
+        ?string $description,
+        string $idempotencyKey,
+        string $requestHash
+    ): int {
         if (!in_array($type, self::TRANSACTION_TYPES, true)) {
             throw new InvalidArgumentException('Unsupported transaction type.');
         }
 
         $statement = $this->pdo->prepare(
-            'INSERT INTO transactions (initiated_by, amount, transaction_type, status, description)
-             VALUES (:initiated_by, :amount, :transaction_type, :status, :description)'
+            'INSERT INTO transactions
+                (initiated_by, amount, transaction_type, status, description, idempotency_key, request_hash)
+             VALUES
+                (:initiated_by, :amount, :transaction_type, :status, :description, :idempotency_key, :request_hash)'
         );
         $statement->execute([
             'initiated_by' => $userId,
@@ -404,6 +560,8 @@ class TransactionModel
             'transaction_type' => $type,
             'status' => 'completed',
             'description' => $description,
+            'idempotency_key' => $idempotencyKey,
+            'request_hash' => $requestHash,
         ]);
 
         return (int) $this->pdo->lastInsertId();
@@ -527,6 +685,36 @@ class TransactionModel
         }
 
         return $description;
+    }
+
+    private function validatedIdempotencyKey(string $idempotencyKey): string
+    {
+        if (preg_match('/\A[a-f0-9]{64}\z/', $idempotencyKey) !== 1) {
+            throw new InvalidArgumentException('Idempotency key must be 64 lowercase hexadecimal characters.');
+        }
+
+        return $idempotencyKey;
+    }
+
+    private function requestFingerprint(
+        string $type,
+        array $accountIds,
+        string $amount,
+        ?string $description
+    ): string {
+        return hash('sha256', json_encode([
+            'type' => $type,
+            'account_ids' => $accountIds,
+            'amount' => $amount,
+            'description' => $description,
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    private function isDuplicateEntry(PDOException $exception): bool
+    {
+        return $exception->getCode() === '23000'
+            && isset($exception->errorInfo[1])
+            && (int) $exception->errorInfo[1] === 1062;
     }
 
     private function paginationValue($value, string $name, bool $positive): int

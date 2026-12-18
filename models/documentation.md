@@ -28,7 +28,7 @@ The authentication lookup accepts either username or email. It uses a prepared s
 
 CSRF tokens are part of the controller/session layer, not the model. Login and logout forms require the session token, and the account API requires a token for state-changing requests.
 
-`AuthController::requireAuthenticatedUser()` redirects unauthenticated or inactive sessions to `/public/login.php` and destroys their session. `AuthController::requireRole('admin')` additionally returns HTTP 403 unless the authenticated user's role is `admin`. The public dashboard, account, transaction, and transfer pages require an active authenticated session; the admin dashboard, transaction, and user pages require the admin role.
+`AuthController::currentAuthenticatedUser()` rechecks the signed-in user's status and role against the database for every protected request, refreshes the session identity, and destroys sessions for missing or inactive users. `AuthController::requireAuthenticatedUser()` redirects when that check fails; `requireRole('admin')` additionally returns HTTP 403 unless the current database role is `admin`.
 
 `POST /public/logout.php` clears the session data, expires the session cookie, destroys the session, and redirects to the login page. It rejects other HTTP methods with HTTP 405. A protected page can provide a logout form using `method="post"` and `action="/public/logout.php"`.
 
@@ -54,12 +54,12 @@ Supported account types are `checking`, `savings`, and `fixed_deposit`; supporte
 
 Records financial transactions and reads transaction history:
 
-- `deposit($userId, $accountId, $amount, $description): int` credits an active account owned by the user.
-- `withdrawal($userId, $accountId, $amount, $description): int` debits an active account owned by the user if it has sufficient funds.
-- `payment($userId, $accountId, $amount, $description): int` debits an active account owned by the user if it has sufficient funds.
-- `transfer($userId, $senderId, $recipientId, $amount, $description): int` transfers funds from an account owned by the user to a different customer's account. Both accounts must be active, use the same currency, and the sender must have sufficient funds; the recipient does not need to be owned by the initiating user.
+- `deposit($userId, $accountId, $amount, $description, $idempotencyKey): int` credits an active account owned by the user.
+- `withdrawal($userId, $accountId, $amount, $description, $idempotencyKey): int` debits an active account owned by the user if it has sufficient funds.
+- `payment($userId, $accountId, $amount, $description, $idempotencyKey): int` debits an active account owned by the user if it has sufficient funds.
+- `transfer($userId, $senderId, $recipientId, $amount, $description, $idempotencyKey): int` transfers funds from an account owned by the user to a different customer's account. Both accounts must be active, use the same currency, and the sender must have sufficient funds; the recipient does not need to be owned by the initiating user.
 
-Each operation locks its account rows and updates the transaction record, ledger entries, and balances atomically. Transfers lock accounts in account-ID order and create one debit and one credit entry. A failed operation rolls back all database changes.
+Each operation locks its account rows and updates the transaction record, ledger entries, and balances atomically. A per-user unique idempotency key and request fingerprint make exact retries return the existing transaction while rejecting a reused key with different details. Transfers lock accounts in account-ID order and create one debit and one credit entry. A failed operation rolls back all database changes.
 
 The model verifies ownership of every account used for deposits, withdrawals, and payments, and verifies sender ownership for transfers while permitting a recipient account owned by another customer. Ownership failures raise `TransactionPermissionException` (a `DomainException`); invalid account state, currency mismatch, or insufficient funds raises `DomainException`.
 
@@ -71,4 +71,6 @@ Amounts may be provided as an integer or decimal string, for example `25`, `'25.
 
 ## Database and validation behavior
 
-All model SQL uses prepared statements; user-provided values are bound as parameters rather than interpolated into SQL. Invalid amounts, transaction types/statuses, entry data, and history pagination arguments raise `InvalidArgumentException`. Database errors are allowed to propagate as PDO exceptions (or the original error when transaction recording rolls back).
+All model SQL uses prepared statements; user-provided values are bound as parameters rather than interpolated into SQL. Invalid amounts, transaction types/statuses, entry data, idempotency keys, and history pagination arguments raise `InvalidArgumentException`. Database errors are allowed to propagate as PDO exceptions (or the original error when transaction recording rolls back).
+
+New installs need the idempotency columns and unique index in `database/schema.sql`. Existing installs must run `database/migrate_transaction_idempotency.sql` once before transaction submissions are accepted.

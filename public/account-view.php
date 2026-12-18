@@ -8,6 +8,7 @@ uiStart('My accounts');
 <section class="card">
     <h2>Accounts</h2>
     <div id="account-list" aria-live="polite">Loading accounts…</div>
+    <p id="account-list-message" role="status" aria-live="polite"></p>
 </section>
 <section class="card">
     <h2>Open an account</h2>

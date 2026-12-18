@@ -15,8 +15,10 @@ uiStart('Move money');
             <option>withdrawal</option>
             <option>payment</option>
         </select>
-        <label for="source">Your account ID</label>
-        <input id="source" name="account_id" type="number" min="1" required>
+        <label for="source">Your account</label>
+        <select id="source" name="account_id" required>
+            <option value="">Loading your accounts…</option>
+        </select>
         <div id="recipient-field" hidden>
             <label for="recipient">Recipient account ID (transfer)</label>
             <input id="recipient" name="recipient_account_id" type="number" min="1" disabled>
