@@ -7,7 +7,7 @@ uiStart('Move money');
 ?>
 <p class="muted">Choose a banking operation and enter its details.</p>
 <section class="card">
-    <form>
+    <form id="transaction-form">
         <label for="type">Operation</label>
         <select id="type" name="transaction_type">
             <option>transfer</option>
@@ -17,24 +17,22 @@ uiStart('Move money');
         </select>
         <label for="source">Your account ID</label>
         <input id="source" name="account_id" type="number" min="1" required>
-        <div id="recipient-field">
+        <div id="recipient-field" hidden>
             <label for="recipient">Recipient account ID (transfer)</label>
-            <input id="recipient" name="recipient_account_id" type="number" min="1">
+            <input id="recipient" name="recipient_account_id" type="number" min="1" disabled>
         </div>
         <label for="amount">Amount</label>
         <input id="amount" name="amount" type="number" min="0.01" step="0.01" required>
         <label for="description">Description (optional)</label>
         <textarea id="description" name="description">
         </textarea>
-        <button type="button" disabled>Review transaction</button>
+        <p id="transaction-form-message" role="status" aria-live="polite"></p>
+        <button type="submit">Submit transaction</button>
     </form>
 </section>
-<script>
-    document.getElementById('type').addEventListener('change',function() {
-        const transfer=this.value==='transfer';
-        document.getElementById('recipient-field').hidden=!transfer;
-        document.getElementById('source').name=transfer?'sender_account_id':'account_id';
-    });
-    document.getElementById('source').name='sender_account_id';
-</script>
+<section class="card">
+    <h2>Recent transactions</h2>
+    <div id="history-list" aria-live="polite">Loading transactions…</div>
+</section>
+<script src="../assets/js/banking-read.js" defer></script>
 <?php uiEnd(); ?>

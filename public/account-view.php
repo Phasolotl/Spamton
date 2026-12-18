@@ -11,7 +11,7 @@ uiStart('My accounts');
 </section>
 <section class="card">
     <h2>Open an account</h2>
-    <form>
+    <form id="create-account-form">
         <label for="kind">Account type</label>
         <select id="kind" name="account_type">
             <option value="checking">Checking</option>
@@ -23,9 +23,9 @@ uiStart('My accounts');
             <option>USD</option>
             <option>KHR</option>
         </select>
-        <button type="button" disabled>Open account</button>
+        <p id="account-form-message" role="status" aria-live="polite"></p>
+        <button type="submit">Open account</button>
     </form>
 </section>
-<script src="../assets/js/banking-read.js" defer>
-</script>
+<script src="../assets/js/banking-read.js" defer></script>
 <?php uiEnd(); ?>
