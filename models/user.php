@@ -68,6 +68,108 @@ class UserModel
         return $user === false ? null : $user;
     }
 
+    public function getAdminCustomerList(string $search, int $limit, int $offset): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT u.user_id, u.username, u.email, r.role_name, u.status, u.created_at
+             FROM users u
+             INNER JOIN roles r ON r.role_id = u.role_id
+             INNER JOIN customers c ON c.user_id = u.user_id
+             WHERE r.role_name = \'customer\'
+               AND (:search = \'%%\' OR u.username LIKE :username_search OR u.email LIKE :email_search)
+             ORDER BY u.user_id DESC
+             LIMIT :limit OFFSET :offset'
+        );
+        $like = '%' . $search . '%';
+        $statement->bindValue(':search', $like, PDO::PARAM_STR);
+        $statement->bindValue(':username_search', $like, PDO::PARAM_STR);
+        $statement->bindValue(':email_search', $like, PDO::PARAM_STR);
+        $statement->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $statement->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $statement->execute();
+
+        return $statement->fetchAll();
+    }
+
+    public function countAdminCustomers(string $search): int
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT COUNT(*)
+             FROM users u
+             INNER JOIN roles r ON r.role_id = u.role_id
+             INNER JOIN customers c ON c.user_id = u.user_id
+             WHERE r.role_name = \'customer\'
+               AND (:search = \'%%\' OR u.username LIKE :username_search OR u.email LIKE :email_search)'
+        );
+        $like = '%' . $search . '%';
+        $statement->execute([
+            'search' => $like,
+            'username_search' => $like,
+            'email_search' => $like,
+        ]);
+
+        return (int) $statement->fetchColumn();
+    }
+
+    public function getAdminCustomer(int $userId): ?array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT u.user_id, u.username, u.email, r.role_name, u.status, u.created_at,
+                    c.customer_id, c.first_name, c.last_name, c.phone
+             FROM users u
+             INNER JOIN roles r ON r.role_id = u.role_id
+             INNER JOIN customers c ON c.user_id = u.user_id
+             WHERE u.user_id = :user_id AND r.role_name = \'customer\''
+        );
+        $statement->execute(['user_id' => $userId]);
+
+        $customer = $statement->fetch();
+        return $customer === false ? null : $customer;
+    }
+
+    public function updateAdminCustomerStatus(int $userId, string $status): bool
+    {
+        if (!in_array($status, ['active', 'deactivated'], true)) {
+            throw new InvalidArgumentException('Customer status must be active or deactivated.');
+        }
+
+        $statement = $this->pdo->prepare(
+            'UPDATE users u
+             INNER JOIN roles r ON r.role_id = u.role_id
+             INNER JOIN customers c ON c.user_id = u.user_id
+             SET u.status = :status
+             WHERE u.user_id = :user_id AND r.role_name = \'customer\'
+               AND u.status IN (\'active\', \'deactivated\')'
+        );
+        $statement->execute([
+            'status' => $status,
+            'user_id' => $userId,
+        ]);
+
+        $customer = $this->getAdminCustomer($userId);
+        return $customer !== null
+            && in_array($customer['status'], ['active', 'deactivated'], true)
+            && $customer['status'] === $status;
+    }
+
+    public function getAdminCustomerCounts(): array
+    {
+        $statement = $this->pdo->query(
+            'SELECT COUNT(*) AS total_customers,
+                    COALESCE(SUM(u.status = \'active\'), 0) AS active_customers
+             FROM users u
+             INNER JOIN roles r ON r.role_id = u.role_id
+             INNER JOIN customers c ON c.user_id = u.user_id
+             WHERE r.role_name = \'customer\''
+        );
+
+        $counts = $statement->fetch();
+        return [
+            'total_customers' => (int) $counts['total_customers'],
+            'active_customers' => (int) $counts['active_customers'],
+        ];
+    }
+
     public function registerCustomer(
         string $username,
         string $email,

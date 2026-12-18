@@ -16,5 +16,5 @@ if (!AuthController::isValidCsrfToken($_POST['csrf_token'] ?? null)) {
 }
 
 AuthController::logout();
-header('Location: /public/login.php', true, 303);
+header('Location: ' . url('public/login.php'), true, 303);
 exit;

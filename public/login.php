@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../controllers/auth_controller.php';
+require_once __DIR__ . '/../config/app.php';
 
 $csrfToken = AuthController::csrfToken();
 $error = null;
@@ -28,7 +29,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $auth = new AuthController(new UserModel($pdo));
 
             if ($auth->login(trim($identifier), $loginPassword)) {
-                header('Location: /public/dashboard.php', true, 303);
+                $dashboard = $_SESSION['user']['role_name'] === 'admin'
+                    ? 'admin/dashboard.php'
+                    : 'public/dashboard.php';
+                header('Location: ' . url($dashboard), true, 303);
                 exit;
             }
 
@@ -60,7 +64,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 <p role="alert">
                     <?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
                     <?php endif; ?>
-                    <form method="post" action="/public/login.php">
+                    <form method="post" action="<?= htmlspecialchars(url('public/login.php'), ENT_QUOTES, 'UTF-8') ?>">
                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                         <label for="identifier">Username or email</label>
                         <input id="identifier" name="identifier" type="text" autocomplete="username" required>

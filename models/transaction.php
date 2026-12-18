@@ -182,6 +182,87 @@ class TransactionModel
         return $statement->fetchAll();
     }
 
+    public function getTransactionsForAdmin(
+        ?string $type,
+        ?string $status,
+        int $limit,
+        int $offset
+    ): array {
+        $conditions = [];
+        $parameters = [];
+        if ($type !== null) {
+            $conditions[] = 't.transaction_type = :transaction_type';
+            $parameters['transaction_type'] = $type;
+        }
+        if ($status !== null) {
+            $conditions[] = 't.status = :status';
+            $parameters['status'] = $status;
+        }
+
+        $where = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
+        $statement = $this->pdo->prepare(
+            'SELECT t.transaction_id, t.initiated_by, u.username AS initiated_by_username,
+                    t.amount, t.transaction_type, t.status, t.description, t.created_at
+             FROM transactions t
+             INNER JOIN users u ON u.user_id = t.initiated_by
+             ' . $where . '
+             ORDER BY t.created_at DESC, t.transaction_id DESC
+             LIMIT :limit OFFSET :offset'
+        );
+        foreach ($parameters as $name => $value) {
+            $statement->bindValue(':' . $name, $value, PDO::PARAM_STR);
+        }
+        $statement->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $statement->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $statement->execute();
+
+        return $statement->fetchAll();
+    }
+
+    public function countAdminTransactions(?string $type, ?string $status): int
+    {
+        $conditions = [];
+        $parameters = [];
+        if ($type !== null) {
+            $conditions[] = 'transaction_type = :transaction_type';
+            $parameters['transaction_type'] = $type;
+        }
+        if ($status !== null) {
+            $conditions[] = 'status = :status';
+            $parameters['status'] = $status;
+        }
+
+        $where = $conditions === [] ? '' : ' WHERE ' . implode(' AND ', $conditions);
+        $statement = $this->pdo->prepare('SELECT COUNT(*) FROM transactions' . $where);
+        $statement->execute($parameters);
+
+        return (int) $statement->fetchColumn();
+    }
+
+    public function getTransactionByIdForAdmin(int $transactionId): ?array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT t.transaction_id, t.initiated_by, u.username AS initiated_by_username,
+                    t.amount, t.transaction_type, t.status, t.description, t.created_at
+             FROM transactions t
+             INNER JOIN users u ON u.user_id = t.initiated_by
+             WHERE t.transaction_id = :transaction_id'
+        );
+        $statement->execute(['transaction_id' => $transactionId]);
+
+        $transaction = $statement->fetch();
+        return $transaction === false ? null : $transaction;
+    }
+
+    public function getTransactionEntriesForAdmin(int $transactionId): ?array
+    {
+        if ($this->getTransactionByIdForAdmin($transactionId) === null) {
+            return null;
+        }
+
+        return $this->fetchTransactionEntries($transactionId);
+    }
+
     public function getTransactionEntries($transactionId, $userId): ?array
     {
         $transactionId = $this->positiveId($transactionId, 'transactionId');
@@ -211,16 +292,27 @@ class TransactionModel
             return null;
         }
 
+        return $this->fetchTransactionEntries($transactionId);
+    }
+
+    private function fetchTransactionEntries(int $transactionId): array
+    {
         $statement = $this->pdo->prepare(
             'SELECT te.entry_id, te.transaction_id, te.account_id, te.amount,
-                    te.entry_type, te.created_at
+                    te.entry_type, te.created_at, a.account_number, a.currency
              FROM transaction_entries te
+             INNER JOIN accounts a ON a.account_id = te.account_id
              WHERE te.transaction_id = :transaction_id
              ORDER BY te.entry_id'
         );
         $statement->execute(['transaction_id' => $transactionId]);
 
         return $statement->fetchAll();
+    }
+
+    public function countAdminTransactionsTotal(): int
+    {
+        return (int) $this->pdo->query('SELECT COUNT(*) FROM transactions')->fetchColumn();
     }
 
     private function withTransaction(callable $operation)

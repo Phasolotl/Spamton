@@ -62,7 +62,10 @@ try {
         throw new InvalidArgumentException('Hire date must be a valid date in YYYY-MM-DD format.');
     }
 
-    require_once __DIR__ . '/../config/database.php';
+    $pdo = (static function (): PDO {
+      require __DIR__ . '/../config/database.php';
+      return $pdo;
+    })();
 
     $roleStatement = $pdo->prepare(
         'SELECT role_id FROM roles WHERE role_name = :role_name'

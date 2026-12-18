@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../models/user.php';
+require_once __DIR__ . '/../config/app.php';
 
 class AuthController
 {
@@ -17,6 +18,7 @@ class AuthController
         if (
             $user === null
             || $user['status'] !== 'active'
+            || !in_array($user['role_name'] ?? null, ['admin', 'customer'], true)
             || !password_verify($password, $user['password_hash'])
         ) {
             return false;
@@ -147,7 +149,7 @@ class AuthController
             || ($user['status'] ?? null) !== 'active'
         ) {
             self::logout();
-            header('Location: /public/login.php', true, 302);
+            header('Location: ' . url('public/login.php'), true, 302);
             exit;
         }
 

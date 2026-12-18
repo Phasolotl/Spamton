@@ -1,7 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../controllers/auth_controller.php';
-AuthController::requireAuthenticatedUser();
+AuthController::requireRole('customer');
 require_once __DIR__ . '/../views/layout.php';
 uiStart('Overview');
 ?>

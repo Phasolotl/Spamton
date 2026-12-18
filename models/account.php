@@ -40,6 +40,26 @@ class AccountModel
         return $statement->fetchAll();
     }
 
+    public function getAccountsForAdminCustomer(int $userId): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT a.account_id, a.customer_id, a.account_number, a.account_type,
+                    a.currency, a.balance, a.status, a.created_at
+             FROM accounts a
+             INNER JOIN customers c ON c.customer_id = a.customer_id
+             WHERE c.user_id = :user_id
+             ORDER BY a.account_id'
+        );
+        $statement->execute(['user_id' => $userId]);
+
+        return $statement->fetchAll();
+    }
+
+    public function countAdminAccounts(): int
+    {
+        return (int) $this->pdo->query('SELECT COUNT(*) FROM accounts')->fetchColumn();
+    }
+
     public function getAccount(int $accountId, int $userId): ?array
     {
         return $this->fetchAccount(
